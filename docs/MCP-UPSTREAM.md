@@ -47,6 +47,30 @@ Aegis, while staying close to upstream so fixes keep flowing in.
 |---|---|
 | `app/build.gradle` | `applicationId` + FileProvider authority get the `.mcp` suffix |
 | `docs/MCP-UPSTREAM.md` | this file (new) |
+| `.github/workflows/mcp-ci.yml` | our CI for `feat/mcp` (new file) |
+| `.github/dependabot.yml` | Dependabot config, target `feat/mcp` (new file; inert, see above) |
+| `.github/workflows/dependabot_auto_merge.yml` | patch/minor auto-merge gate (new file; not proven live) |
 
 Keep this table current with every commit that touches an upstream
 file.
+
+## CI and Dependabot
+
+- `.github/workflows/mcp-ci.yml` (ours, new) is the CI gate for
+  `feat/mcp`: push + PR, Java 21 (temurin, same as upstream), unit
+  tests + debug APK, APK uploaded as artifact.
+- Upstream's workflows are disabled on this fork through the Actions
+  API (a fork setting, no file edits): `build-app-workflow.yaml`
+  triggers on every push/PR and runs an emulator instrumented-test
+  job, duplicating mcp-ci; `codeql-analysis.yml` only targets
+  `master`; `crowdin.yml` is guarded to the upstream repository and
+  needs its secret. Re-enable upstream CI only if we ever want the
+  instrumented tests as a gate.
+- Dependabot limitation, honestly: `.github/dependabot.yml` and
+  `.github/workflows/dependabot_auto_merge.yml` (patch/minor
+  auto-merge on green CI, majors manual) live on `feat/mcp`, but
+  GitHub only reads the Dependabot config from the default branch.
+  Our default branch is `master`, the untouchable upstream mirror,
+  so Dependabot is **not expected to run and is not proven live**.
+  This is acceptable for now because library versions follow
+  upstream; revisit only if the default branch ever changes.

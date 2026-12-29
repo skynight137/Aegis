@@ -1,0 +1,22 @@
+version: 2
+updates:
+  # NOTE: GitHub only reads dependabot.yml from the default branch.
+  # This fork's default branch is master, an exact upstream mirror we
+  # never commit to, so this config (which lives on feat/mcp) is not
+  # expected to take effect until that changes. See
+  # docs/MCP-UPSTREAM.md. Library versions follow upstream anyway.
+  - package-ecosystem: "gradle"
+    directory: "/"
+    target-branch: "feat/mcp"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 20
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "feat/mcp"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 20
