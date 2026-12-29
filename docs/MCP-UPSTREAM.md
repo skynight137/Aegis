@@ -49,6 +49,7 @@ Aegis, while staying close to upstream so fixes keep flowing in.
 | `.github/workflows/mcp-dev.yml` | rolling signed `dev` prerelease on `feat/mcp` push (new file) |
 | `.github/workflows/mcp-release.yml` | manual-only official release `v<upstream>-mcp.N` (new file; Latest only on Xi's word) |
 | `docs/MCP.md` | MCP user docs: install, pairing, scope, approval, audit (new file) |
+| `app/proguard-rules.pro` | keep `McpPreferencesFragment` (referenced only by class name from `preferences.xml`; R8 shrank it away in the first signed dev build, crashing Settings → MCP server) |
 | `docs/MCP-UPSTREAM.md` | this file (new) |
 | `.github/workflows/mcp-ci.yml` | our CI for `feat/mcp` (new file) |
 | `.github/dependabot.yml` | Dependabot config, target `feat/mcp` (new file; inert, see above) |
