@@ -45,7 +45,10 @@ Aegis, while staying close to upstream so fixes keep flowing in.
 
 | File | Change |
 |---|---|
-| `app/build.gradle` | `applicationId` + FileProvider authority get the `.mcp` suffix |
+| `app/build.gradle` | `applicationId` + FileProvider authority get the `.mcp` suffix; env-only release signing (`KEYSTORE_PATH`/`STORE_PASSWORD`/`KEY_ALIAS`/`KEY_PASSWORD`, unsigned when unset) and `APP_VERSION_CODE`/`APP_VERSION_NAME` env override with upstream values as fallback |
+| `.github/workflows/mcp-dev.yml` | rolling signed `dev` prerelease on `feat/mcp` push (new file) |
+| `.github/workflows/mcp-release.yml` | manual-only official release `v<upstream>-mcp.N` (new file; Latest only on Xi's word) |
+| `docs/MCP.md` | MCP user docs: install, pairing, scope, approval, audit (new file) |
 | `docs/MCP-UPSTREAM.md` | this file (new) |
 | `.github/workflows/mcp-ci.yml` | our CI for `feat/mcp` (new file) |
 | `.github/dependabot.yml` | Dependabot config, target `feat/mcp` (new file; inert, see above) |
@@ -128,3 +131,28 @@ file.
 - Vault access from server threads is serialized on one lock in the
   mcp package (upstream vault code is not synchronized), entries are
   snapshotted, and lock state is re-checked before a code is returned.
+
+## Release lanes (batch 2)
+
+- Signing: our own release keystore (kept outside the repo, mode 600,
+  plus GitHub secrets `RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`,
+  `KEY_ALIAS`, `KEY_PASSWORD`). `app/build.gradle` reads signing only
+  from env, so local/CI debug builds without secrets still work; the
+  dev/release workflows fail loudly if a secret is missing instead of
+  publishing a differently signed APK, and verify the APK certificate
+  against the keystore before publishing.
+- Version scheme (Sky/VSekat standard): `versionCode` is epoch
+  seconds, monotonic across dev and official builds so either
+  installs over the other; `versionName` is
+  `<upstream>-mcp.dev.N` for dev and `<upstream>-mcp.N` for official,
+  keeping the upstream version visible. Upstream values in
+  `app/build.gradle` remain the fallback and must be bumped on sync.
+- Dev lane (`.github/workflows/mcp-dev.yml`): every `feat/mcp` push
+  publishes the rolling `dev` prerelease with stable asset
+  `Aegis-dev.apk` + `.sha256` + `update.json` (Obtainium-ready),
+  notes carry the changes since the previous dev build.
+- Official lane (`.github/workflows/mcp-release.yml`):
+  `workflow_dispatch` only, input N, tag `v<upstream>-mcp.N`, asset
+  `Aegis-<tag>.apk` + `.sha256` + `update.json`, changelog since the
+  previous official mcp tag. Latest is published only on Xi's word,
+  after device e2e; merges never trigger it.

@@ -1,0 +1,153 @@
+name: mcp-release
+
+# Official release: MANUAL batch only, on Xi's word, after device e2e.
+# Never triggered by pushes or merges; trials use the rolling 'dev'
+# prerelease (mcp-dev.yml). Tag shape: v<upstream>-mcp.N
+# (e.g. v3.4.3-mcp.1), asset Aegis-<tag>.apk.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mcp_number:
+        description: 'MCP release number N for v<upstream>-mcp.N'
+        required: true
+        default: '1'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mcp-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build & publish official release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gradle/wrapper-validation-action@699bb18358f12c5b78b37bb0111d3a0e2276e0e2
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'gradle'
+      - name: Version
+        id: version
+        run: |
+          set -euo pipefail
+          UPSTREAM=$(grep -oE 'versionName \(System.getenv\("APP_VERSION_NAME"\) \?: "[^"]+"' app/build.gradle | grep -oE '"[0-9][^"]*"$' | tr -d '"')
+          [ -n "${UPSTREAM}" ] || { echo "::error::could not parse upstream versionName"; exit 1; }
+          N="${{ inputs.mcp_number }}"
+          case "${N}" in (*[!0-9]*|'') echo "::error::mcp_number must be a positive integer"; exit 1;; esac
+          VER="${UPSTREAM}-mcp.${N}"
+          TAG="v${VER}"
+          CODE=$(date +%s)
+          echo "APP_VERSION_CODE=${CODE}" >> "${GITHUB_ENV}"
+          echo "APP_VERSION_NAME=${VER}" >> "${GITHUB_ENV}"
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "version=${VER}" >> "${GITHUB_OUTPUT}"
+          echo "Target tag: ${TAG} (versionCode ${CODE})"
+      - name: Setup Android Release Keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in RELEASE_KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing required repository secret: ${name}"
+              missing=1
+            fi
+          done
+          if [ "${missing}" -ne 0 ]; then
+            echo "::error::Release signing is not configured. Refusing to generate a new key or publish a differently signed APK."
+            exit 1
+          fi
+          printf '%s' "${RELEASE_KEYSTORE_BASE64}" | base64 -d > release.keystore
+          keytool -list -keystore release.keystore -alias "${KEY_ALIAS}" -storepass "${STORE_PASSWORD}" > /dev/null
+          echo "KEYSTORE_PATH=${GITHUB_WORKSPACE}/release.keystore" >> "${GITHUB_ENV}"
+      - name: Unit tests + signed release APK
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew testDebugUnitTest assembleRelease --stacktrace
+      - name: Verify APK package, version and signature
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/release/app-release.apk
+          [ -f "${APK}" ] || { echo "::error::release APK not found"; find app/build/outputs -name '*.apk'; exit 1; }
+          AAPT=$(find "${ANDROID_HOME}/build-tools" -name aapt -type f | sort -V | tail -n 1)
+          BADGING=$("${AAPT}" dump badging "${APK}" | head -n 1)
+          echo "${BADGING}"
+          echo "${BADGING}" | grep -q "package: name='com.beemdevelopment.aegis.mcp'"
+          ACTUAL=$(echo "${BADGING}" | sed -n -E "s/.*versionCode='([0-9]+)'.*/\1/p")
+          [ "${ACTUAL}" = "${APP_VERSION_CODE}" ] || { echo "::error::versionCode ${ACTUAL} != ${APP_VERSION_CODE}"; exit 1; }
+          APKSIGNER=$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          "${APKSIGNER}" verify --print-certs "${APK}" | tee apk-certs.txt
+          EXPECTED=$(keytool -list -v -keystore release.keystore -alias "${KEY_ALIAS}" -storepass "${STORE_PASSWORD}" 2>/dev/null \
+            | sed -n -E 's/.*SHA-?256: //p' | head -n 1 | tr '[:lower:]' '[:upper:]' | tr -d '[:space:]:')
+          ACTUAL_CERT=$(sed -n 's/.*SHA-256 digest: //p' apk-certs.txt | head -n 1 | tr '[:lower:]' '[:upper:]' | tr -d '[:space:]:')
+          [ -n "${EXPECTED}" ] && [ "${EXPECTED}" = "${ACTUAL_CERT}" ] || { echo "::error::APK certificate does not match release keystore"; exit 1; }
+          echo "Signing certificate verified."
+      - name: Prepare assets
+        id: assets
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.version.outputs.tag }}"
+          mkdir -p release-assets
+          cp app/build/outputs/apk/release/app-release.apk "release-assets/Aegis-${TAG}.apk"
+          cd release-assets
+          sha256sum "Aegis-${TAG}.apk" > "Aegis-${TAG}.apk.sha256"
+          SHA=$(cut -d' ' -f1 "Aegis-${TAG}.apk.sha256")
+          python3 -c 'import json,sys; json.dump({"versionCode":int(sys.argv[1]),"versionName":sys.argv[2],"tag":sys.argv[3],"channel":"stable","apk":sys.argv[4],"sha256":sys.argv[5]}, open("update.json","w"))' \
+            "${APP_VERSION_CODE}" "${APP_VERSION_NAME}" "${TAG}" "Aegis-${TAG}.apk" "${SHA}"
+          cat update.json
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aegis-${{ steps.version.outputs.tag }}
+          path: release-assets/*
+          retention-days: 90
+      - name: Publish GitHub Release (Latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.version.outputs.tag }}"
+          # Changelog since the previous official mcp tag, if any;
+          # otherwise since the upstream base of this branch.
+          PREV=$(git tag --list 'v*-mcp.*' --sort=-v:refname | head -n 1)
+          if [ -n "${PREV}" ]; then
+            RANGE="${PREV}..${{ github.sha }}"
+          else
+            RANGE="${{ github.sha }}"
+          fi
+          {
+            echo "Aegis MCP ${TAG}: upstream Aegis ${APP_VERSION_NAME%-mcp.*} plus MCP server support for agents."
+            echo "Installs beside the original Aegis (applicationId com.beemdevelopment.aegis.mcp)."
+            echo "MCP is OFF by default; see docs/MCP.md."
+            echo
+            echo "## Changes"
+            if [ -n "${PREV}" ]; then
+              git log --pretty='- %s (%h)' "${RANGE}" | head -n 100
+            else
+              git log -1 --pretty='- %s (%h)' "${RANGE}"
+            fi
+          } > release-notes.md
+          cat release-notes.md
+          gh release create "${TAG}" release-assets/* \
+            --title "Aegis MCP ${TAG}" \
+            --notes-file release-notes.md \
+            --latest \
+            --target "${{ github.sha }}"
