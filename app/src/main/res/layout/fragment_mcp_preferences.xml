@@ -92,14 +92,16 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mcp_token_copy"
                 style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="wrap_content"
                 android:text="@string/mcp_token_copy" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mcp_token_qr"
                 style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:text="@string/mcp_token_qr" />
@@ -107,7 +109,8 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mcp_token_regenerate"
                 style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:text="@string/mcp_token_regenerate" />
@@ -157,14 +160,16 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mcp_select_all"
                 style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="wrap_content"
                 android:text="@string/mcp_select_all" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mcp_select_none"
                 style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:text="@string/mcp_select_none" />
@@ -172,7 +177,8 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mcp_select_invert"
                 style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:text="@string/mcp_select_invert" />
@@ -194,7 +200,8 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mcp_set_auto"
                 style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:text="@string/mcp_scope_auto" />
@@ -202,7 +209,8 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mcp_set_approval"
                 style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:text="@string/mcp_scope_approval" />
@@ -210,7 +218,8 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mcp_set_never"
                 style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
+                android:layout_weight="1"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:text="@string/mcp_scope_never" />
