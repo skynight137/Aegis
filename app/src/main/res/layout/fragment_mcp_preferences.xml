@@ -91,6 +91,9 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mcp_token_copy"
+                android:maxLines="1"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
                 android:layout_weight="1"
@@ -99,6 +102,9 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mcp_token_qr"
+                android:maxLines="1"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
                 android:layout_weight="1"
@@ -108,6 +114,9 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mcp_token_regenerate"
+                android:maxLines="1"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
                 android:layout_weight="1"
@@ -159,6 +168,9 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mcp_select_all"
+                android:maxLines="1"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
                 android:layout_weight="1"
@@ -167,6 +179,9 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mcp_select_none"
+                android:maxLines="1"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
                 android:layout_weight="1"
@@ -176,6 +191,9 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mcp_select_invert"
+                android:maxLines="1"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
                 android:layout_weight="1"
@@ -199,6 +217,9 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mcp_set_auto"
+                android:maxLines="1"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
                 android:layout_weight="1"
@@ -208,6 +229,9 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mcp_set_approval"
+                android:maxLines="1"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
                 android:layout_weight="1"
@@ -217,6 +241,9 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/mcp_set_never"
+                android:maxLines="1"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
                 android:layout_weight="1"
