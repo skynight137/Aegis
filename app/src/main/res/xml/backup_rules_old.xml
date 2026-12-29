@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <include domain="sharedpref" path="."/>
+    <!-- MCP fork: mcp.xml holds the pairing token; never back it up -->
+    <exclude domain="sharedpref" path="mcp.xml"/>
     <include domain="file" path="backup/aegis.json"/>
 </full-backup-content>
