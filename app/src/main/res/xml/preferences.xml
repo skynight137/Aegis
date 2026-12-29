@@ -46,4 +46,11 @@
         app:title="@string/pref_section_audit_log_title"
         app:summary="@string/pref_section_audit_log_summary" />
 
+    <!-- MCP fork: MCP server settings (off by default) -->
+    <Preference
+        android:fragment="com.beemdevelopment.aegis.mcp.McpPreferencesFragment"
+        app:icon="@drawable/ic_outline_code_24"
+        app:title="@string/pref_section_mcp_title"
+        app:summary="@string/pref_section_mcp_summary" />
+
 </androidx.preference.PreferenceScreen>
