@@ -50,6 +50,17 @@ Aegis, while staying close to upstream so fixes keep flowing in.
 | `.github/workflows/mcp-ci.yml` | our CI for `feat/mcp` (new file) |
 | `.github/dependabot.yml` | Dependabot config, target `feat/mcp` (new file; inert, see above) |
 | `.github/workflows/dependabot_auto_merge.yml` | patch/minor auto-merge gate (new file; not proven live) |
+| `app/src/main/res/xml/preferences.xml` | one additive Preference entry for the MCP settings screen, after Audit log |
+| `app/src/main/res/values/strings.xml` | MCP section + MCP UI/notification strings |
+| `app/src/main/AndroidManifest.xml` | `INTERNET`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS` permissions; `.mcp.McpServerService` (exported=false, specialUse). Upstream `NotificationService` stays disabled (#1047) |
+| `app/src/main/res/xml/backup_rules.xml` | exclude `mcp.xml` sharedpref from cloud backup + device transfer (holds the pairing token) |
+| `app/src/main/res/xml/backup_rules_old.xml` | exclude `mcp.xml` sharedpref from full backup (holds the pairing token) |
+
+All other MCP code is new files under
+`app/src/main/java/com/beemdevelopment/aegis/mcp/` (plus one layout and
+unit tests under `app/src/test/.../mcp/`). No upstream Java file is
+modified, no dependency is added (ServerSocket + org.json + existing
+zxing), and the vault format is unchanged.
 
 Keep this table current with every commit that touches an upstream
 file.
@@ -74,3 +85,46 @@ file.
   so Dependabot is **not expected to run and is not proven live**.
   This is acceptable for now because library versions follow
   upstream; revisit only if the default branch ever changes.
+
+## MCP server v1 (Stage B)
+
+- OFF by default. When ON, a foreground service (specialUse) shows a
+  persistent notification with port, vault lock state and a Stop action.
+  Streamable HTTP JSON-RPC at `POST /mcp` (`initialize`, `ping`,
+  `tools/list`, `tools/call`), bind `0.0.0.0`, port configurable
+  (default 8933, valid 1024-65535). GET/SSE is refused with 405.
+- Bearer pairing token required on every request (401 otherwise),
+  compared in constant time and read from config per request, so
+  regenerating invalidates the old token immediately. The token is
+  never displayed as text: copy, QR (JSON payload with port + token)
+  and regenerate only. It is stored in the `mcp` SharedPreferences
+  file, which the backup rules above exclude from cloud backup and
+  device transfer.
+- Tools are exactly `list_accounts`, `search_accounts`, `get_code`.
+  No seed/export/QR/add/delete tool exists. Metadata is id (UUID),
+  issuer, name, type only.
+- Per-account scope `auto` / `approval` / `never`, default `never`
+  (including accounts added later), stored in the `mcp` preferences
+  keyed by entry UUID. `never` accounts are hidden from list/search
+  and refused by `get_code`. Scope picker search hides non-matching
+  accounts; select all/none/invert act on visible rows.
+- `approval` scope asks via a high-priority notification with
+  Approve/Deny actions, 60 s timeout; deny/timeout refuse the code.
+  HOTP always needs approval, and after approval the counter is
+  incremented and the vault saved (upstream EntryAdapter pattern)
+  before the code is returned, so it cannot be replayed; a failed
+  save returns no code. Steam/mOTP/Yandex `get_code` is refused with
+  `unsupported_type` in v1.
+- Locked vault (`!isVaultLoaded()`) refuses every tool with
+  `vault_locked`; there is no bypass and auto-lock is not weakened.
+  With auto-lock on minimize, background MCP requests will be refused
+  until the user unlocks again; the settings screen says so.
+- `get_code` is rate limited to once per 5 s per account
+  (`rate_limited` with `retry_after_seconds`).
+- Separate audit log: JSONL in `filesDir/mcp-audit.jsonl` (not in
+  cloud backup), time/tool/account/outcome only, never code, seed or
+  token. Viewable in MCP settings and exportable via the existing
+  FileProvider (`cache/export/`).
+- Vault access from server threads is serialized on one lock in the
+  mcp package (upstream vault code is not synchronized), entries are
+  snapshotted, and lock state is re-checked before a code is returned.
