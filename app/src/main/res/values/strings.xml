@@ -87,6 +87,11 @@
     <string name="mcp_audit_empty">No MCP requests yet.</string>
     <string name="mcp_audit_export">Export</string>
     <string name="mcp_audit_export_failed">Could not export the audit log.</string>
+    <string name="mcp_audit_clear">Clear</string>
+    <string name="mcp_audit_clear_title">Clear MCP audit log?</string>
+    <string name="mcp_audit_clear_text">All recorded MCP requests will be deleted. This cannot be undone.</string>
+    <string name="mcp_audit_cleared">MCP audit log cleared.</string>
+    <string name="mcp_audit_size">%1$d entries \u00b7 %2$s</string>
     <string name="mcp_notifications_denied">Notifications are off: approval requests cannot be shown and will be denied.</string>
     <string name="pref_section_backups_title">Backups</string>
     <string name="pref_section_backups_summary">Set up automatic backups to a location of your choosing or enable participation in Android\'s cloud backup system.</string>

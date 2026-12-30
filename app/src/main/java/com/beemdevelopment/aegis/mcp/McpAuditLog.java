@@ -26,8 +26,9 @@ import java.util.UUID;
  */
 public class McpAuditLog {
     public static final String FILE_NAME = "mcp-audit.jsonl";
-    private static final long MAX_BYTES = 512 * 1024;
-    private static final int KEEP_LINES = 500;
+    private static final long MAX_BYTES = 1024 * 1024;
+    private static final int MAX_LINES = 1000;
+    private static final int KEEP_LINES = 1000;
 
     private final File _file;
 
@@ -67,6 +68,64 @@ public class McpAuditLog {
         }
     }
 
+    /** Deletes the whole log. Returns true when nothing remains. */
+    public synchronized boolean clear() {
+        return !_file.exists() || _file.delete();
+    }
+
+    public synchronized long sizeBytes() {
+        return _file.exists() ? _file.length() : 0;
+    }
+
+    /**
+     * Last {@code limit} lines, newest last, reading only the tail of the
+     * file so a large log never blocks the UI thread with a full read.
+     */
+    public synchronized List<String> readTail(int limit) {
+        List<String> lines = new ArrayList<>();
+        if (!_file.exists() || _file.length() == 0) {
+            return lines;
+        }
+        long tailBytes = Math.min(_file.length(), 256 * 1024);
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(_file, "r")) {
+            raf.seek(_file.length() - tailBytes);
+            if (tailBytes < _file.length()) {
+                raf.readLine(); // drop partial first line
+            }
+            String line;
+            while ((line = raf.readLine()) != null) {
+                if (!line.trim().isEmpty()) {
+                    lines.add(new String(line.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1),
+                            java.nio.charset.StandardCharsets.UTF_8));
+                }
+            }
+        } catch (IOException ignored) {
+        }
+        if (lines.size() > limit) {
+            return new ArrayList<>(lines.subList(lines.size() - limit, lines.size()));
+        }
+        return lines;
+    }
+
+    /** Total entry count without loading line contents into the UI. */
+    public synchronized int countLines() {
+        if (!_file.exists()) {
+            return 0;
+        }
+        int count = 0;
+        try (java.io.BufferedInputStream in =
+                     new java.io.BufferedInputStream(new java.io.FileInputStream(_file))) {
+            int b;
+            while ((b = in.read()) != -1) {
+                if (b == '\n') {
+                    count++;
+                }
+            }
+        } catch (IOException ignored) {
+        }
+        return count;
+    }
+
     public synchronized List<String> readLines() {
         List<String> lines = new ArrayList<>();
         if (!_file.exists()) {
@@ -86,7 +145,8 @@ public class McpAuditLog {
     }
 
     private void rotateIfNeeded() throws IOException {
-        if (!_file.exists() || _file.length() <= MAX_BYTES) {
+        if (!_file.exists()
+                || (_file.length() <= MAX_BYTES && countLines() <= MAX_LINES)) {
             return;
         }
         List<String> lines = readLines();

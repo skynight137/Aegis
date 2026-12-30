@@ -281,13 +281,35 @@
             android:text="@string/mcp_audit_summary"
             android:textAppearance="?android:attr/textAppearanceSmall" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/mcp_audit_export"
-            style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="@string/mcp_audit_export" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/mcp_audit_export"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/mcp_audit_export" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/mcp_audit_clear"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="@string/mcp_audit_clear" />
+
+            <TextView
+                android:id="@+id/mcp_audit_size"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:textAppearance="?android:attr/textAppearanceSmall" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/mcp_audit"

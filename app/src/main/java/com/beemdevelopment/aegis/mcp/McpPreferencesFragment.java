@@ -95,6 +95,7 @@ public class McpPreferencesFragment extends Fragment {
     private RecyclerView _accountsView;
     private TextView _accountsLocked;
     private TextView _auditView;
+    private TextView _auditSize;
     private boolean _bindingToggle;
 
     public McpPreferencesFragment() {
@@ -118,6 +119,7 @@ public class McpPreferencesFragment extends Fragment {
         _accountsView.setLayoutManager(new LinearLayoutManager(requireContext()));
         _accountsView.setAdapter(_adapter);
         _auditView = view.findViewById(R.id.mcp_audit);
+        _auditSize = view.findViewById(R.id.mcp_audit_size);
 
         _toggle.setOnCheckedChangeListener((button, checked) -> {
             if (!_bindingToggle) {
@@ -136,6 +138,7 @@ public class McpPreferencesFragment extends Fragment {
                 .setOnClickListener(v -> setSelectedScope(McpScope.APPROVAL));
         view.findViewById(R.id.mcp_set_never).setOnClickListener(v -> setSelectedScope(McpScope.NEVER));
         view.findViewById(R.id.mcp_audit_export).setOnClickListener(v -> exportAuditLog());
+        view.findViewById(R.id.mcp_audit_clear).setOnClickListener(v -> confirmClearAudit());
 
         _search.addTextChangedListener(new TextWatcher() {
             @Override
@@ -521,18 +524,42 @@ public class McpPreferencesFragment extends Fragment {
     }
 
     private void refreshAudit() {
-        List<String> lines = _auditLog.readLines();
-        if (lines.isEmpty()) {
-            _auditView.setText(R.string.mcp_audit_empty);
-            return;
-        }
-        Collections.reverse(lines);
-        StringBuilder text = new StringBuilder();
-        int limit = Math.min(lines.size(), 100);
-        for (int i = 0; i < limit; i++) {
-            text.append(lines.get(i)).append('\n');
-        }
-        _auditView.setText(text.toString());
+        // Tail-only, off the main thread: a grown audit log must never
+        // block opening this screen.
+        new Thread(() -> {
+            List<String> lines = _auditLog.readTail(100);
+            int count = _auditLog.countLines();
+            long bytes = _auditLog.sizeBytes();
+            Collections.reverse(lines);
+            String text = lines.isEmpty() ? null : String.join("\n", lines);
+            if (getView() == null) {
+                return;
+            }
+            getView().post(() -> {
+                if (_auditView == null) {
+                    return;
+                }
+                _auditView.setText(text != null ? text
+                        : getString(R.string.mcp_audit_empty));
+                _auditSize.setText(getString(R.string.mcp_audit_size, count,
+                        android.text.format.Formatter.formatShortFileSize(
+                                requireContext(), bytes)));
+            });
+        }, "mcp-audit-load").start();
+    }
+
+    private void confirmClearAudit() {
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.mcp_audit_clear_title)
+                .setMessage(R.string.mcp_audit_clear_text)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.mcp_audit_clear, (dialog, which) -> {
+                    _auditLog.clear();
+                    Toast.makeText(requireContext(), R.string.mcp_audit_cleared,
+                            Toast.LENGTH_SHORT).show();
+                    refreshAudit();
+                })
+                .show();
     }
 
     private void exportAuditLog() {
