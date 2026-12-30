@@ -70,6 +70,21 @@ public class McpConfigTest {
     }
 
     @Test
+    public void testTokenSurvivesNewInstance() {
+        // Regression: token writes must be synchronous (commit), so a
+        // copied token still authenticates after the process dies before
+        // an async apply() flush. A fresh instance reads the same prefs.
+        Context context = ApplicationProvider.getApplicationContext();
+        String token = _config.ensureToken();
+        assertTrue(new McpConfig(context).tokenMatches(token));
+        String regenerated = _config.regenerateToken();
+        McpConfig fresh = new McpConfig(context);
+        assertFalse(fresh.tokenMatches(token));
+        assertTrue(fresh.tokenMatches(regenerated));
+        assertEquals(regenerated, fresh.ensureToken());
+    }
+
+    @Test
     public void testScopeRoundTrip() {
         UUID id = UUID.randomUUID();
         _config.setScope(id, McpScope.AUTO);

@@ -7,6 +7,7 @@ import android.util.Base64;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -41,7 +42,7 @@ public class McpConfig implements McpTools.ScopeProvider, McpHttpServer.TokenChe
     }
 
     public void setEnabled(boolean enabled) {
-        _prefs.edit().putBoolean(KEY_ENABLED, enabled).apply();
+        _prefs.edit().putBoolean(KEY_ENABLED, enabled).commit();
     }
 
     public static boolean isValidPort(int port) {
@@ -57,7 +58,7 @@ public class McpConfig implements McpTools.ScopeProvider, McpHttpServer.TokenChe
         if (!isValidPort(port)) {
             throw new IllegalArgumentException("Port must be between " + MIN_PORT + " and " + MAX_PORT);
         }
-        _prefs.edit().putInt(KEY_PORT, port).apply();
+        _prefs.edit().putInt(KEY_PORT, port).commit();
     }
 
     /**
@@ -68,14 +69,14 @@ public class McpConfig implements McpTools.ScopeProvider, McpHttpServer.TokenChe
         String token = _prefs.getString(KEY_TOKEN, null);
         if (token == null || token.isEmpty()) {
             token = generateToken();
-            _prefs.edit().putString(KEY_TOKEN, token).apply();
+            _prefs.edit().putString(KEY_TOKEN, token).commit();
         }
         return token;
     }
 
     public synchronized String regenerateToken() {
         String token = generateToken();
-        _prefs.edit().putString(KEY_TOKEN, token).apply();
+        _prefs.edit().putString(KEY_TOKEN, token).commit();
         return token;
     }
 
@@ -107,6 +108,16 @@ public class McpConfig implements McpTools.ScopeProvider, McpHttpServer.TokenChe
     }
 
     public void setScope(UUID accountId, McpScope scope) {
-        _prefs.edit().putString(KEY_SCOPE_PREFIX + accountId, scope.toConfigValue()).apply();
+        _prefs.edit().putString(KEY_SCOPE_PREFIX + accountId, scope.toConfigValue()).commit();
+    }
+
+    /** Batch scope write: one synchronous commit for bulk picker actions. */
+    public void setScopes(Map<UUID, McpScope> scopes) {
+        SharedPreferences.Editor editor = _prefs.edit();
+        for (Map.Entry<UUID, McpScope> entry : scopes.entrySet()) {
+            editor.putString(KEY_SCOPE_PREFIX + entry.getKey(),
+                    entry.getValue().toConfigValue());
+        }
+        editor.commit();
     }
 }

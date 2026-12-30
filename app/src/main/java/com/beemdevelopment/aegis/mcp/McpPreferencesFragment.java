@@ -29,6 +29,8 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.beemdevelopment.aegis.BuildConfig;
 import com.beemdevelopment.aegis.R;
@@ -48,7 +50,12 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 import javax.inject.Inject;
 
@@ -70,23 +77,25 @@ public class McpPreferencesFragment extends Fragment {
 
     private McpConfig _config;
     private McpAuditLog _auditLog;
-    private final List<Row> _rows = new ArrayList<>();
+    // Account data is loaded once and rendered through a RecyclerView.
+    // Inflating one row (with a Spinner) per account into a ScrollView
+    // hung the screen on vaults with many entries (ANR/exit on device).
+    private final List<McpVaultGateway.Account> _accounts = new ArrayList<>();
+    private final List<McpVaultGateway.Account> _filtered = new ArrayList<>();
+    private final Set<UUID> _selected = new HashSet<>();
+    private final Map<UUID, McpScope> _scopes = new HashMap<>();
+    private AccountsAdapter _adapter;
+    private boolean _accountsLoaded;
 
     private TextView _status;
     private MaterialSwitch _toggle;
     private EditText _port;
     private EditText _search;
     private TextView _count;
-    private LinearLayout _accountsContainer;
+    private RecyclerView _accountsView;
+    private TextView _accountsLocked;
     private TextView _auditView;
     private boolean _bindingToggle;
-
-    private static class Row {
-        McpVaultGateway.Account account;
-        View view;
-        CheckBox checkBox;
-        Spinner spinner;
-    }
 
     public McpPreferencesFragment() {
         super(R.layout.fragment_mcp_preferences);
@@ -103,7 +112,11 @@ public class McpPreferencesFragment extends Fragment {
         _port = view.findViewById(R.id.mcp_port);
         _search = view.findViewById(R.id.mcp_search);
         _count = view.findViewById(R.id.mcp_accounts_count);
-        _accountsContainer = view.findViewById(R.id.mcp_accounts);
+        _accountsView = view.findViewById(R.id.mcp_accounts);
+        _accountsLocked = view.findViewById(R.id.mcp_accounts_locked);
+        _adapter = new AccountsAdapter();
+        _accountsView.setLayoutManager(new LinearLayoutManager(requireContext()));
+        _accountsView.setAdapter(_adapter);
         _auditView = view.findViewById(R.id.mcp_audit);
 
         _toggle.setOnCheckedChangeListener((button, checked) -> {
@@ -146,7 +159,13 @@ public class McpPreferencesFragment extends Fragment {
     public void onResume() {
         super.onResume();
         if (_config != null) {
-            refresh();
+            // Status only: rebuilding the account list on every resume was
+            // half of the hang. Reload accounts only if they never loaded
+            // (vault was locked when the screen first opened).
+            refreshStatus();
+            if (!_accountsLoaded) {
+                refreshAccounts();
+            }
         }
     }
 
@@ -272,15 +291,20 @@ public class McpPreferencesFragment extends Fragment {
     }
 
     private void refreshAccounts() {
-        _rows.clear();
-        _accountsContainer.removeAllViews();
+        _accounts.clear();
+        _filtered.clear();
+        _selected.clear();
+        _scopes.clear();
         if (!_vaultManager.isVaultLoaded()) {
-            TextView locked = new TextView(requireContext());
-            locked.setText(R.string.mcp_accounts_locked);
-            _accountsContainer.addView(locked);
+            _accountsLoaded = false;
+            _accountsView.setVisibility(View.GONE);
+            _accountsLocked.setVisibility(View.VISIBLE);
+            _adapter.notifyDataSetChanged();
             updateCount();
             return;
         }
+        _accountsLocked.setVisibility(View.GONE);
+        _accountsView.setVisibility(View.VISIBLE);
 
         List<McpVaultGateway.Account> accounts;
         try {
@@ -292,69 +316,12 @@ public class McpPreferencesFragment extends Fragment {
             int byIssuer = a.issuer.compareToIgnoreCase(b.issuer);
             return byIssuer != 0 ? byIssuer : a.name.compareToIgnoreCase(b.name);
         });
-
-        String[] scopeLabels = {
-                getString(R.string.mcp_scope_auto),
-                getString(R.string.mcp_scope_approval),
-                getString(R.string.mcp_scope_never)};
-        for (McpVaultGateway.Account account : accounts) {
-            _accountsContainer.addView(buildRow(account, scopeLabels));
+        _accounts.addAll(accounts);
+        for (McpVaultGateway.Account account : _accounts) {
+            _scopes.put(account.id, _config.scopeFor(account.id));
         }
+        _accountsLoaded = true;
         applySearchFilter();
-    }
-
-    private View buildRow(McpVaultGateway.Account account, String[] scopeLabels) {
-        Context context = requireContext();
-        Row row = new Row();
-        row.account = account;
-
-        LinearLayout layout = new LinearLayout(context);
-        layout.setOrientation(LinearLayout.HORIZONTAL);
-        layout.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        layout.setPadding(0, dp(6), 0, dp(6));
-        layout.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        row.checkBox = new CheckBox(context);
-        row.checkBox.setOnCheckedChangeListener((button, checked) -> updateCount());
-        layout.addView(row.checkBox);
-
-        LinearLayout labels = new LinearLayout(context);
-        labels.setOrientation(LinearLayout.VERTICAL);
-        labels.setLayoutParams(new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView issuer = new TextView(context);
-        issuer.setText(account.issuer.isEmpty() ? account.name : account.issuer);
-        issuer.setTextAppearance(android.R.style.TextAppearance_Medium);
-        TextView detail = new TextView(context);
-        detail.setText(account.name + " · " + account.type.toUpperCase(Locale.ROOT));
-        detail.setTextAppearance(android.R.style.TextAppearance_Small);
-        labels.addView(issuer);
-        labels.addView(detail);
-        layout.addView(labels);
-
-        row.spinner = new Spinner(context);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(context,
-                android.R.layout.simple_spinner_item, scopeLabels);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        row.spinner.setAdapter(adapter);
-        row.spinner.setSelection(scopeIndex(_config.scopeFor(account.id)), false);
-        row.spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                _config.setScope(account.id, SCOPE_ORDER[position]);
-                updateCount();
-            }
-
-            @Override
-            public void onNothingSelected(AdapterView<?> parent) {
-            }
-        });
-        layout.addView(row.spinner);
-
-        row.view = layout;
-        _rows.add(row);
-        return layout;
     }
 
     private static int scopeIndex(McpScope scope) {
@@ -369,55 +336,188 @@ public class McpPreferencesFragment extends Fragment {
     /** Search hides non-matching accounts; it never reorders them. */
     private void applySearchFilter() {
         String needle = _search.getText().toString().trim().toLowerCase(Locale.ROOT);
-        for (Row row : _rows) {
-            boolean matches = needle.isEmpty()
-                    || row.account.issuer.toLowerCase(Locale.ROOT).contains(needle)
-                    || row.account.name.toLowerCase(Locale.ROOT).contains(needle)
-                    || row.account.type.toLowerCase(Locale.ROOT).contains(needle);
-            row.view.setVisibility(matches ? View.VISIBLE : View.GONE);
+        _filtered.clear();
+        for (McpVaultGateway.Account account : _accounts) {
+            if (needle.isEmpty()
+                    || account.issuer.toLowerCase(Locale.ROOT).contains(needle)
+                    || account.name.toLowerCase(Locale.ROOT).contains(needle)
+                    || account.type.toLowerCase(Locale.ROOT).contains(needle)) {
+                _filtered.add(account);
+            }
         }
+        _adapter.notifyDataSetChanged();
         updateCount();
     }
 
     /** mode: 0 = all, 1 = none, 2 = invert. Applies to visible rows only. */
     private void selectVisible(int mode) {
-        for (Row row : _rows) {
-            if (row.view.getVisibility() != View.VISIBLE) {
-                continue;
-            }
+        for (McpVaultGateway.Account account : _filtered) {
             if (mode == 0) {
-                row.checkBox.setChecked(true);
+                _selected.add(account.id);
             } else if (mode == 1) {
-                row.checkBox.setChecked(false);
-            } else {
-                row.checkBox.setChecked(!row.checkBox.isChecked());
+                _selected.remove(account.id);
+            } else if (!_selected.remove(account.id)) {
+                _selected.add(account.id);
             }
         }
+        _adapter.notifyDataSetChanged();
         updateCount();
     }
 
     private void setSelectedScope(McpScope scope) {
-        for (Row row : _rows) {
-            if (row.checkBox.isChecked()) {
-                _config.setScope(row.account.id, scope);
-                row.spinner.setSelection(scopeIndex(scope), false);
+        Map<UUID, McpScope> changes = new HashMap<>();
+        for (UUID id : _selected) {
+            if (_scopes.get(id) != scope) {
+                _scopes.put(id, scope);
+                changes.put(id, scope);
             }
         }
+        if (!changes.isEmpty()) {
+            _config.setScopes(changes);
+        }
+        _adapter.notifyDataSetChanged();
         updateCount();
     }
 
     private void updateCount() {
-        int selected = 0;
         int shared = 0;
-        for (Row row : _rows) {
-            if (row.checkBox.isChecked()) {
-                selected++;
-            }
-            if (_config.scopeFor(row.account.id) != McpScope.NEVER) {
+        for (McpScope scope : _scopes.values()) {
+            if (scope != McpScope.NEVER) {
                 shared++;
             }
         }
-        _count.setText(getString(R.string.mcp_accounts_count, selected, shared, _rows.size()));
+        _count.setText(getString(R.string.mcp_accounts_count,
+                _selected.size(), shared, _accounts.size()));
+    }
+
+    private class AccountsAdapter extends RecyclerView.Adapter<AccountsAdapter.Holder> {
+        private final String[] _scopeLabels = new String[SCOPE_ORDER.length];
+
+        AccountsAdapter() {
+            // Labels resolved lazily in onCreateViewHolder: fragment may
+            // not be attached yet when the adapter is constructed.
+        }
+
+        class Holder extends RecyclerView.ViewHolder {
+            final CheckBox checkBox;
+            final TextView issuer;
+            final TextView detail;
+            final Spinner spinner;
+            boolean binding;
+
+            Holder(View itemView, CheckBox checkBox, TextView issuer,
+                   TextView detail, Spinner spinner) {
+                super(itemView);
+                this.checkBox = checkBox;
+                this.issuer = issuer;
+                this.detail = detail;
+                this.spinner = spinner;
+            }
+        }
+
+        @NonNull
+        @Override
+        public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            Context context = parent.getContext();
+            if (_scopeLabels[0] == null) {
+                _scopeLabels[0] = getString(R.string.mcp_scope_auto);
+                _scopeLabels[1] = getString(R.string.mcp_scope_approval);
+                _scopeLabels[2] = getString(R.string.mcp_scope_never);
+            }
+            LinearLayout layout = new LinearLayout(context);
+            layout.setOrientation(LinearLayout.HORIZONTAL);
+            layout.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            layout.setPadding(0, dp(6), 0, dp(6));
+            layout.setLayoutParams(new RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            CheckBox checkBox = new CheckBox(context);
+            layout.addView(checkBox);
+
+            LinearLayout labels = new LinearLayout(context);
+            labels.setOrientation(LinearLayout.VERTICAL);
+            labels.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView issuer = new TextView(context);
+            issuer.setTextAppearance(android.R.style.TextAppearance_Medium);
+            TextView detail = new TextView(context);
+            detail.setTextAppearance(android.R.style.TextAppearance_Small);
+            labels.addView(issuer);
+            labels.addView(detail);
+            layout.addView(labels);
+
+            Spinner spinner = new Spinner(context);
+            ArrayAdapter<String> adapter = new ArrayAdapter<>(context,
+                    android.R.layout.simple_spinner_item, _scopeLabels);
+            adapter.setDropDownViewResource(
+                    android.R.layout.simple_spinner_dropdown_item);
+            spinner.setAdapter(adapter);
+            layout.addView(spinner);
+
+            Holder holder = new Holder(layout, checkBox, issuer, detail, spinner);
+            checkBox.setOnCheckedChangeListener((button, checked) -> {
+                if (holder.binding) {
+                    return;
+                }
+                int pos = holder.getBindingAdapterPosition();
+                if (pos == RecyclerView.NO_POSITION) {
+                    return;
+                }
+                UUID id = _filtered.get(pos).id;
+                if (checked) {
+                    _selected.add(id);
+                } else {
+                    _selected.remove(id);
+                }
+                updateCount();
+            });
+            spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override
+                public void onItemSelected(AdapterView<?> parentView, View view,
+                                           int position, long id) {
+                    // Initial/bind callbacks must not write config: with
+                    // many accounts that was a write + recount per row.
+                    if (holder.binding) {
+                        return;
+                    }
+                    int pos = holder.getBindingAdapterPosition();
+                    if (pos == RecyclerView.NO_POSITION) {
+                        return;
+                    }
+                    McpVaultGateway.Account account = _filtered.get(pos);
+                    McpScope scope = SCOPE_ORDER[position];
+                    if (_scopes.get(account.id) != scope) {
+                        _scopes.put(account.id, scope);
+                        _config.setScope(account.id, scope);
+                        updateCount();
+                    }
+                }
+
+                @Override
+                public void onNothingSelected(AdapterView<?> parentView) {
+                }
+            });
+            return holder;
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull Holder holder, int position) {
+            McpVaultGateway.Account account = _filtered.get(position);
+            holder.binding = true;
+            holder.checkBox.setChecked(_selected.contains(account.id));
+            holder.issuer.setText(account.issuer.isEmpty() ? account.name : account.issuer);
+            holder.detail.setText(account.name + " \u00b7 "
+                    + account.type.toUpperCase(Locale.ROOT));
+            holder.spinner.setSelection(
+                    scopeIndex(_scopes.getOrDefault(account.id, McpScope.NEVER)), false);
+            holder.binding = false;
+        }
+
+        @Override
+        public int getItemCount() {
+            return _filtered.size();
+        }
     }
 
     private void refreshAudit() {

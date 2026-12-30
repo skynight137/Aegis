@@ -252,12 +252,20 @@
                 android:text="@string/mcp_scope_never" />
         </LinearLayout>
 
-        <LinearLayout
+        <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/mcp_accounts"
+            android:layout_width="match_parent"
+            android:layout_height="480dp"
+            android:layout_marginTop="8dp"
+            android:nestedScrollingEnabled="true" />
+
+        <TextView
+            android:id="@+id/mcp_accounts_locked"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:orientation="vertical" />
+            android:text="@string/mcp_accounts_locked"
+            android:visibility="gone" />
 
         <TextView
             android:layout_width="match_parent"
