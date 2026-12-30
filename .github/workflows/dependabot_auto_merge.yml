@@ -15,9 +15,7 @@ name: Dependabot auto-merge
 # when that changes; it is not proven live.
 
 on:
-  pull_request:
-    branches:
-      - feat/mcp
+  workflow_dispatch:
 
 permissions:
   contents: write

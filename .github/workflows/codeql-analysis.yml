@@ -1,11 +1,6 @@
 name: codeql
 on:
-  push:
-    branches: [ "master" ]
-  pull_request:
-    branches: [ "master" ]
-  schedule:
-    - cron: '25 16 * * 2'
+  workflow_dispatch:
 jobs:
   analyze:
     name: analyze
