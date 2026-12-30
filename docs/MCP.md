@@ -77,6 +77,19 @@ on, background requests are refused until you unlock again.
 `get_code` is rate limited to once per 5 s per account.
 Steam/mOTP/Yandex codes are refused with `unsupported_type` in v1.
 
+## Caller timeout (approval accounts)
+
+The server-side approval wait is 60 s: if nobody taps Approve or Deny
+in that window, `get_code` returns a clean `approval_timeout` error
+and no code is generated. A client-side timeout is optional, but if
+the MCP client sets one it must be **longer than 60 s** — at least
+**90 s** is recommended for `approval` accounts, to leave room for
+the human to reach the phone. A shorter client timeout (30 s is a
+common default) aborts the request before approval can happen, and
+the caller sees a transport error instead of `approval_timeout`.
+`auto` and `never` accounts answer immediately and need no special
+timeout.
+
 ## Audit log
 
 Every MCP call is recorded in a separate audit log (time, tool,

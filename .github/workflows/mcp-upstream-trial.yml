@@ -1,0 +1,125 @@
+name: mcp-upstream-trial
+
+# Weekly trial merge of upstream master into feat/mcp, in the runner
+# only: nothing is pushed and neither master nor feat/mcp is changed.
+# Purpose: surface upstream merge conflicts and build breakage early,
+# before an upstream release forces a real sync. Per Xi's decision
+# (2026-12-30) the fork follows upstream as-is and does not cherry-pick
+# unmerged upstream fix PRs; upstream fixes arrive via release merges.
+#
+# Known limitation, same class as Dependabot on this fork: GitHub only
+# runs `schedule` triggers from the default branch, and our default
+# branch is `master`, the untouchable upstream mirror. The cron below
+# is therefore inert until/unless the default branch changes; run this
+# workflow manually (workflow_dispatch) or from an external scheduler
+# in the meantime. The trial itself is identical either way.
+
+on:
+  schedule:
+    # Mondays 03:17 UTC.
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-upstream-trial
+  cancel-in-progress: false
+
+jobs:
+  trial-merge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout feat/mcp (full history)
+        uses: actions/checkout@v4
+        with:
+          ref: feat/mcp
+          fetch-depth: 0
+
+      - name: Fetch upstream and report drift
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git remote add upstream https://github.com/beemdevelopment/Aegis.git
+          git fetch --no-tags upstream master
+          git fetch --no-tags origin master
+
+          UPSTREAM_HEAD=$(git rev-parse upstream/master)
+          OUR_MASTER=$(git rev-parse origin/master)
+          FEAT_HEAD=$(git rev-parse HEAD)
+          AHEAD_OF_MASTER=$(git rev-list --count origin/master..upstream/master)
+          AHEAD_OF_FEAT=$(git rev-list --count HEAD..upstream/master)
+
+          # Latest upstream release, and whether feat/mcp already
+          # contains that tag (i.e. we have synced past it).
+          RELEASE_JSON=$(gh api repos/beemdevelopment/Aegis/releases/latest \
+            --jq '{tag: .tag_name, published: .published_at}' || echo '{}')
+          RELEASE_TAG=$(printf '%s' "$RELEASE_JSON" | jq -r '.tag // "unknown"')
+          RELEASE_DATE=$(printf '%s' "$RELEASE_JSON" | jq -r '.published // "unknown"')
+          RELEASE_STATE="unknown"
+          if [ "$RELEASE_TAG" != "unknown" ]; then
+            git fetch --no-tags upstream "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}" || true
+            if git rev-parse -q --verify "refs/tags/${RELEASE_TAG}^{commit}" >/dev/null; then
+              if git merge-base --is-ancestor "${RELEASE_TAG}^{commit}" HEAD; then
+                RELEASE_STATE="already in feat/mcp"
+              else
+                RELEASE_STATE="NEW - not yet merged into feat/mcp"
+              fi
+            fi
+          fi
+
+          {
+            echo "## Upstream trial merge"
+            echo ""
+            echo "| | SHA / value |"
+            echo "|---|---|"
+            echo "| feat/mcp (this checkout) | \`$FEAT_HEAD\` |"
+            echo "| our master (upstream mirror) | \`$OUR_MASTER\` |"
+            echo "| upstream master | \`$UPSTREAM_HEAD\` |"
+            echo "| upstream commits ahead of our master | $AHEAD_OF_MASTER |"
+            echo "| upstream commits not in feat/mcp | $AHEAD_OF_FEAT |"
+            echo "| latest upstream release | $RELEASE_TAG ($RELEASE_DATE) - $RELEASE_STATE |"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "upstream/master=$UPSTREAM_HEAD ahead_of_master=$AHEAD_OF_MASTER ahead_of_feat=$AHEAD_OF_FEAT"
+          echo "latest upstream release: $RELEASE_TAG ($RELEASE_DATE) - $RELEASE_STATE"
+
+      - name: Trial merge upstream/master into feat/mcp (runner only)
+        run: |
+          set -uo pipefail
+          git config user.name "mcp-upstream-trial"
+          git config user.email "mcp-upstream-trial@localhost"
+          if git merge --no-commit --no-ff upstream/master; then
+            echo "Trial merge clean." | tee -a "$GITHUB_STEP_SUMMARY"
+            git status --short | head -50 || true
+          else
+            {
+              echo "### Trial merge CONFLICT"
+              echo ""
+              echo "Conflicting files:"
+              echo ""
+              git diff --name-only --diff-filter=U | sed 's/^/- `/' | sed 's/$/`/'
+              echo ""
+              echo "Resolve by merging upstream into feat/mcp for real;"
+              echo "nothing was pushed by this workflow."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "Trial merge conflict in:"
+            git diff --name-only --diff-filter=U
+            git merge --abort || true
+            exit 1
+          fi
+
+      - name: Validate Gradle wrapper
+        uses: gradle/wrapper-validation-action@699bb18358f12c5b78b37bb0111d3a0e2276e0e2
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'gradle'
+
+      - name: Unit tests + debug APK on merged tree
+        run: ./gradlew testDebugUnitTest assembleDebug

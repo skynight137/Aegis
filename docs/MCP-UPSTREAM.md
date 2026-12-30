@@ -15,12 +15,27 @@ Aegis, while staying close to upstream so fixes keep flowing in.
 1. On each upstream release: fetch upstream, fast-forward `master`,
    then merge `master` into `feat/mcp` (merge, not rebase, so resolved
    conflicts are not replayed).
-2. Between releases: cherry-pick only security fixes or open upstream
-   PRs we need. Mark them in the commit message
-   (`upstream-pr: #NNNN`) and drop the cherry-pick once upstream merges
-   it.
-3. A weekly CI trial merge of `master` into `feat/mcp` surfaces
-   conflicts early instead of at release time.
+2. Between releases: nothing. Xi's decision (2026-12-30): the
+   upstream part follows upstream as-is, we do not cherry-pick
+   unmerged upstream fix PRs, and this fork only adds MCP. Upstream
+   fixes — including crash fixes in import paths — arrive through
+   the release merge in step 1, not through our own patches. This
+   keeps the diff to upstream minimal and merge conflicts rare.
+3. A weekly CI trial merge
+   (`.github/workflows/mcp-upstream-trial.yml`, Mondays + manual
+   dispatch) merges upstream `master` into `feat/mcp` inside the
+   runner only — nothing is pushed, neither branch changes — then
+   runs unit tests + `assembleDebug` on the merged tree. Conflicts
+   fail the job with the conflicting file list; the job summary also
+   reports how many commits upstream is ahead of our `master` and
+   whether the latest upstream release is already in `feat/mcp`.
+   This is the early-warning mechanism for sync conflicts, so they
+   surface weekly instead of at release time. Limitation: GitHub
+   only runs `schedule` triggers from the default branch, and our
+   default branch is `master`, the untouchable upstream mirror, so
+   the cron is inert for now (same class as Dependabot below);
+   dispatch it manually until that changes. No issue is created
+   automatically.
 
 ## Rules that keep merges cheap
 
@@ -52,6 +67,7 @@ Aegis, while staying close to upstream so fixes keep flowing in.
 | `app/proguard-rules.pro` | keep `McpPreferencesFragment` (referenced only by class name from `preferences.xml`; R8 shrank it away in the first signed dev build, crashing Settings → MCP server) |
 | `docs/MCP-UPSTREAM.md` | this file (new) |
 | `.github/workflows/mcp-ci.yml` | our CI for `feat/mcp` (new file) |
+| `.github/workflows/mcp-upstream-trial.yml` | weekly trial merge of upstream `master` into `feat/mcp`, runner-only, read-only token (new file; cron inert while default branch is the `master` mirror) |
 | `.github/dependabot.yml` | Dependabot config, target `feat/mcp` (new file; inert, see above) |
 | `.github/workflows/dependabot_auto_merge.yml` | patch/minor auto-merge gate (new file; not proven live) |
 | `app/src/main/res/xml/preferences.xml` | one additive Preference entry for the MCP settings screen, after Audit log |
