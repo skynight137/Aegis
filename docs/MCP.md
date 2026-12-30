@@ -36,6 +36,14 @@ Settings → **MCP server**:
    hand it to the agent client. **Regenerate** invalidates the old
    token immediately. Every request needs
    `Authorization: Bearer <token>`; without it the server answers 401.
+   The screen shows the app version, a short token **fingerprint**
+   (8 hex of SHA-256, not the token) and when the token last changed;
+   the fingerprint must change after Regenerate. **Test connection**
+   calls the server on localhost with the stored token and reports
+   OK / 401 / port dead. On 401 it shows the stored fingerprint next
+   to the server fingerprint: different values mean another install,
+   clone or profile is serving the port. The audit log records the
+   same presented/stored fingerprints on auth failures.
 
 ## Scope: which accounts an agent may touch
 

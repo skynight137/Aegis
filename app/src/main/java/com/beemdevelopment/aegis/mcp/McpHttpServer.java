@@ -27,6 +27,11 @@ import java.util.concurrent.Executors;
 public class McpHttpServer {
     public interface TokenChecker {
         boolean tokenMatches(String presented);
+
+        /** Non-secret fingerprint of the stored token, for diagnostics. */
+        default String storedTokenFingerprint() {
+            return "unknown";
+        }
     }
 
     private static final int MAX_HEADER_BYTES = 16 * 1024;
@@ -152,13 +157,22 @@ public class McpHttpServer {
                         "Allow: POST\r\n");
                 return;
             }
-            if (!isAuthorized(headers.get("authorization"))) {
+            String presented = presentedToken(headers.get("authorization"));
+            if (presented == null || !_tokenChecker.tokenMatches(presented)) {
+                // Fingerprints only (8 hex of SHA-256), never the token:
+                // comparing presented vs stored vs the settings UI shows
+                // whether the client, this server, or another install /
+                // profile holds a different token.
+                String storedFp = _tokenChecker.storedTokenFingerprint();
                 if (_audit != null) {
-                    _audit.record("auth", null, null, "denied", "unauthorized");
+                    _audit.record("auth", null, null, "denied",
+                            "unauthorized presented_fp=" + McpConfig.fingerprint(presented)
+                                    + " stored_fp=" + storedFp);
                 }
                 writeResponse(out, 401, "application/json",
                         "{\"error\":\"unauthorized\"}".getBytes(StandardCharsets.UTF_8),
-                        "WWW-Authenticate: Bearer\r\n");
+                        "WWW-Authenticate: Bearer\r\n"
+                                + "X-Aegis-Mcp-Token-Fingerprint: " + storedFp + "\r\n");
                 return;
             }
 
@@ -195,15 +209,16 @@ public class McpHttpServer {
         }
     }
 
-    private boolean isAuthorized(String authorization) {
+    private static String presentedToken(String authorization) {
         if (authorization == null) {
-            return false;
+            return null;
         }
         String[] parts = authorization.split(" ", 2);
         if (parts.length != 2 || !"Bearer".equalsIgnoreCase(parts[0])) {
-            return false;
+            return null;
         }
-        return _tokenChecker.tokenMatches(parts[1].trim());
+        String token = parts[1].trim();
+        return token.isEmpty() ? null : token;
     }
 
     private static int parseContentLength(String value) {

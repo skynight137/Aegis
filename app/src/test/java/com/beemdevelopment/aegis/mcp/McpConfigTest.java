@@ -85,6 +85,24 @@ public class McpConfigTest {
     }
 
     @Test
+    public void testFingerprintChangesOnRegenerate() {
+        assertEquals("none", McpConfig.fingerprint(null));
+        assertEquals("none", _config.storedTokenFingerprint());
+        String token = _config.ensureToken();
+        String fp = McpConfig.fingerprint(token);
+        assertEquals(8, fp.length());
+        assertEquals(fp, _config.storedTokenFingerprint());
+        assertFalse(fp.contains(token));
+        assertTrue(_config.tokenUpdatedAt() > 0);
+
+        String regenerated = _config.regenerateToken();
+        assertNotEquals(fp, McpConfig.fingerprint(regenerated));
+        assertEquals(McpConfig.fingerprint(regenerated),
+                _config.storedTokenFingerprint());
+        assertEquals(regenerated, _config.storedToken());
+    }
+
+    @Test
     public void testScopeRoundTrip() {
         UUID id = UUID.randomUUID();
         _config.setScope(id, McpScope.AUTO);

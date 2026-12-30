@@ -126,7 +126,14 @@ public class McpServerService extends Service implements VaultManager.LockListen
             return;
         }
         _lastError = null;
-        _config.ensureToken();
+        try {
+            _config.ensureToken();
+        } catch (IllegalStateException e) {
+            _lastError = getString(R.string.mcp_token_regenerate_failed);
+            _config.setEnabled(false);
+            stopSelf();
+            return;
+        }
         int port = _config.getPort();
 
         // startForeground must happen promptly after startForegroundService,

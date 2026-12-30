@@ -96,6 +96,8 @@ public class McpPreferencesFragment extends Fragment {
     private TextView _accountsLocked;
     private TextView _auditView;
     private TextView _auditSize;
+    private TextView _diagnostics;
+    private TextView _testResult;
     private boolean _bindingToggle;
 
     public McpPreferencesFragment() {
@@ -120,6 +122,8 @@ public class McpPreferencesFragment extends Fragment {
         _accountsView.setAdapter(_adapter);
         _auditView = view.findViewById(R.id.mcp_audit);
         _auditSize = view.findViewById(R.id.mcp_audit_size);
+        _diagnostics = view.findViewById(R.id.mcp_diagnostics);
+        _testResult = view.findViewById(R.id.mcp_test_result);
 
         _toggle.setOnCheckedChangeListener((button, checked) -> {
             if (!_bindingToggle) {
@@ -130,6 +134,7 @@ public class McpPreferencesFragment extends Fragment {
         view.findViewById(R.id.mcp_token_copy).setOnClickListener(v -> copyToken());
         view.findViewById(R.id.mcp_token_qr).setOnClickListener(v -> showTokenQr());
         view.findViewById(R.id.mcp_token_regenerate).setOnClickListener(v -> confirmRegenerate());
+        view.findViewById(R.id.mcp_test_connection).setOnClickListener(v -> testConnection());
         view.findViewById(R.id.mcp_select_all).setOnClickListener(v -> selectVisible(0));
         view.findViewById(R.id.mcp_select_none).setOnClickListener(v -> selectVisible(1));
         view.findViewById(R.id.mcp_select_invert).setOnClickListener(v -> selectVisible(2));
@@ -173,6 +178,7 @@ public class McpPreferencesFragment extends Fragment {
                 _status.postDelayed(this::refreshStatus, 300);
             }
             refreshStatus();
+            refreshDiagnostics();
             if (!_accountsLoaded) {
                 refreshAccounts();
             }
@@ -185,8 +191,71 @@ public class McpPreferencesFragment extends Fragment {
         _bindingToggle = false;
         _port.setText(String.valueOf(_config.getPort()));
         refreshStatus();
+        refreshDiagnostics();
         refreshAccounts();
         refreshAudit();
+    }
+
+    /**
+     * Version + token fingerprint + last regenerate time. The fingerprint
+     * must visibly change after regenerate; comparing it with the server
+     * fingerprint (test connection / audit log) tells whether this screen
+     * and the listening server hold the same token.
+     */
+    private void refreshDiagnostics() {
+        if (_diagnostics == null) {
+            return;
+        }
+        String token = _config.storedToken();
+        if (token == null) {
+            _diagnostics.setText(getString(R.string.mcp_diagnostics_no_token,
+                    BuildConfig.VERSION_NAME));
+            return;
+        }
+        long updatedAt = _config.tokenUpdatedAt();
+        String updated = updatedAt > 0
+                ? java.text.DateFormat.getDateTimeInstance(
+                        java.text.DateFormat.SHORT, java.text.DateFormat.MEDIUM)
+                        .format(new java.util.Date(updatedAt))
+                : "-";
+        _diagnostics.setText(getString(R.string.mcp_diagnostics,
+                BuildConfig.VERSION_NAME, McpConfig.fingerprint(token), updated));
+    }
+
+    private void testConnection() {
+        int port = McpServerService.isRunning()
+                ? McpServerService.getRunningPort() : _config.getPort();
+        String token = _config.storedToken();
+        String storedFp = McpConfig.fingerprint(token);
+        _testResult.setText(R.string.mcp_test_running);
+        new Thread(() -> {
+            McpConnectionTester.Result result = McpConnectionTester.test(port, token);
+            if (getView() == null) {
+                return;
+            }
+            getView().post(() -> {
+                switch (result.outcome) {
+                    case OK:
+                        _testResult.setText(getString(R.string.mcp_test_ok, port, storedFp));
+                        break;
+                    case UNAUTHORIZED:
+                        _testResult.setText(getString(R.string.mcp_test_unauthorized,
+                                storedFp,
+                                result.serverFingerprint != null
+                                        ? result.serverFingerprint : "unknown"));
+                        break;
+                    case UNREACHABLE:
+                        _testResult.setText(getString(R.string.mcp_test_unreachable, port));
+                        break;
+                    default:
+                        _testResult.setText(getString(R.string.mcp_test_error,
+                                result.httpStatus, port));
+                        break;
+                }
+                refreshDiagnostics();
+                refreshAudit();
+            });
+        }, "mcp-test-connection").start();
     }
 
     private void refreshStatus() {
@@ -208,7 +277,18 @@ public class McpPreferencesFragment extends Fragment {
     private void setServerEnabled(boolean enabled) {
         _config.setEnabled(enabled);
         if (enabled) {
-            _config.ensureToken();
+            try {
+                _config.ensureToken();
+            } catch (IllegalStateException e) {
+                _config.setEnabled(false);
+                _bindingToggle = true;
+                _toggle.setChecked(false);
+                _bindingToggle = false;
+                Toast.makeText(requireContext(), R.string.mcp_token_regenerate_failed,
+                        Toast.LENGTH_LONG).show();
+                refreshDiagnostics();
+                return;
+            }
             if (Build.VERSION.SDK_INT >= 33
                     && !PermissionHelper.granted(requireContext(), Manifest.permission.POST_NOTIFICATIONS)) {
                 PermissionHelper.request(requireActivity(), REQUEST_NOTIFICATIONS,
@@ -256,11 +336,30 @@ public class McpPreferencesFragment extends Fragment {
     }
 
     private void copyToken() {
+        String token;
+        try {
+            token = _config.ensureToken();
+        } catch (IllegalStateException e) {
+            Toast.makeText(requireContext(), R.string.mcp_token_regenerate_failed,
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         ClipboardManager clipboard = (ClipboardManager)
                 requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
-        clipboard.setPrimaryClip(ClipData.newPlainText("Aegis MCP pairing token",
-                _config.ensureToken()));
-        Toast.makeText(requireContext(), R.string.mcp_token_copied, Toast.LENGTH_SHORT).show();
+        clipboard.setPrimaryClip(ClipData.newPlainText("Aegis MCP pairing token", token));
+        // Verify by reading the clipboard back: some OEM clipboards
+        // silently keep the previous clip, which looks exactly like
+        // "token tetap" after regenerate.
+        boolean verified = false;
+        ClipData clip = clipboard.getPrimaryClip();
+        if (clip != null && clip.getItemCount() > 0) {
+            CharSequence text = clip.getItemAt(0).getText();
+            verified = text != null && token.contentEquals(text);
+        }
+        refreshDiagnostics();
+        Toast.makeText(requireContext(),
+                verified ? R.string.mcp_token_copied : R.string.mcp_token_copy_failed,
+                verified ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
     }
 
     private void showTokenQr() {
@@ -279,7 +378,7 @@ public class McpPreferencesFragment extends Fragment {
                     .setView(image)
                     .setPositiveButton(android.R.string.ok, null)
                     .show();
-        } catch (WriterException | JSONException e) {
+        } catch (WriterException | JSONException | IllegalStateException e) {
             Toast.makeText(requireContext(), R.string.mcp_token_qr_failed,
                     Toast.LENGTH_LONG).show();
         }
@@ -292,10 +391,20 @@ public class McpPreferencesFragment extends Fragment {
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.mcp_token_regenerate, (dialog, which) -> {
                     // The server reads the token from config on every request,
-                    // so the old token stops working immediately.
-                    _config.regenerateToken();
-                    Toast.makeText(requireContext(), R.string.mcp_token_regenerated,
-                            Toast.LENGTH_SHORT).show();
+                    // so the old token stops working immediately. Readback
+                    // is verified inside regenerateToken; never toast a
+                    // false success.
+                    try {
+                        _config.regenerateToken();
+                        refreshDiagnostics();
+                        Toast.makeText(requireContext(), R.string.mcp_token_regenerated,
+                                Toast.LENGTH_SHORT).show();
+                    } catch (IllegalStateException e) {
+                        refreshDiagnostics();
+                        Toast.makeText(requireContext(),
+                                R.string.mcp_token_regenerate_failed,
+                                Toast.LENGTH_LONG).show();
+                    }
                 })
                 .show();
     }
