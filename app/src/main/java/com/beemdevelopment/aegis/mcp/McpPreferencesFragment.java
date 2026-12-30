@@ -165,6 +165,13 @@ public class McpPreferencesFragment extends Fragment {
             // Status only: rebuilding the account list on every resume was
             // half of the hang. Reload accounts only if they never loaded
             // (vault was locked when the screen first opened).
+            // Enabled state persists across process death; the service
+            // does not. Restart it when the user returns to this screen
+            // instead of showing a dead toggle that claims to be on.
+            if (_config.isEnabled() && !McpServerService.isRunning()) {
+                McpServerService.start(requireContext());
+                _status.postDelayed(this::refreshStatus, 300);
+            }
             refreshStatus();
             if (!_accountsLoaded) {
                 refreshAccounts();
