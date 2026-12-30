@@ -1,9 +1,16 @@
 name: mcp-release
 
 # Official release: MANUAL batch only, on Xi's word, after device e2e.
-# Never triggered by pushes or merges; trials use the rolling 'dev'
-# prerelease (mcp-dev.yml). Tag shape: v<upstream>-mcp.N
+# Never triggered by branch pushes or merges; trials use the rolling
+# 'dev' prerelease (mcp-dev.yml). Tag shape: v<upstream>-mcp.N
 # (e.g. v3.4.3-mcp.1), asset Aegis-<tag>.apk.
+#
+# Manual trigger today is pushing the release tag: GitHub only runs
+# workflow_dispatch from the default branch, and our default branch
+# is `master`, the untouchable upstream mirror (dispatch verified
+# 404 on 2026-12-30). Pushing tag v<upstream>-mcp.N on feat/mcp head
+# is the manual act; the dispatch input stays for if the default
+# branch ever changes.
 
 on:
   workflow_dispatch:
@@ -12,6 +19,8 @@ on:
         description: 'MCP release number N for v<upstream>-mcp.N'
         required: true
         default: '1'
+  push:
+    tags: ['v*-mcp.*']
 
 permissions:
   contents: write
@@ -41,10 +50,20 @@ jobs:
           set -euo pipefail
           UPSTREAM=$(grep -oE 'versionName \(System.getenv\("APP_VERSION_NAME"\) \?: "[^"]+"' app/build.gradle | grep -oE '"[0-9][^"]*"$' | tr -d '"')
           [ -n "${UPSTREAM}" ] || { echo "::error::could not parse upstream versionName"; exit 1; }
-          N="${{ inputs.mcp_number }}"
+          if [ "${{ github.event_name }}" = "push" ]; then
+            # Tag push: v<upstream>-mcp.N is the source of truth, and
+            # it must match the upstream version in build.gradle.
+            TAG="${{ github.ref_name }}"
+            case "${TAG}" in
+              "v${UPSTREAM}-mcp."*) N="${TAG##*-mcp.}" ;;
+              *) echo "::error::tag ${TAG} does not match v${UPSTREAM}-mcp.N"; exit 1 ;;
+            esac
+          else
+            N="${{ inputs.mcp_number }}"
+            TAG="v${UPSTREAM}-mcp.${N}"
+          fi
           case "${N}" in (*[!0-9]*|'') echo "::error::mcp_number must be a positive integer"; exit 1;; esac
           VER="${UPSTREAM}-mcp.${N}"
-          TAG="v${VER}"
           CODE=$(date +%s)
           echo "APP_VERSION_CODE=${CODE}" >> "${GITHUB_ENV}"
           echo "APP_VERSION_NAME=${VER}" >> "${GITHUB_ENV}"
@@ -127,7 +146,7 @@ jobs:
           TAG="${{ steps.version.outputs.tag }}"
           # Changelog since the previous official mcp tag, if any;
           # otherwise since the upstream base of this branch.
-          PREV=$(git tag --list 'v*-mcp.*' --sort=-v:refname | head -n 1)
+          PREV=$(git tag --list 'v*-mcp.*' --sort=-v:refname | grep -vx "${TAG}" | head -n 1 || true)
           if [ -n "${PREV}" ]; then
             RANGE="${PREV}..${{ github.sha }}"
           else
@@ -167,8 +186,16 @@ jobs:
             fi
           } > release-notes.md
           cat release-notes.md
-          gh release create "${TAG}" release-assets/* \
-            --title "Aegis MCP ${TAG}" \
-            --notes-file release-notes.md \
-            --latest \
-            --target "${{ github.sha }}"
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            # Tag already pushed (manual trigger): release on it as-is.
+            gh release create "${TAG}" release-assets/* \
+              --title "Aegis MCP ${TAG}" \
+              --notes-file release-notes.md \
+              --latest
+          else
+            gh release create "${TAG}" release-assets/* \
+              --title "Aegis MCP ${TAG}" \
+              --notes-file release-notes.md \
+              --latest \
+              --target "${{ github.sha }}"
+          fi

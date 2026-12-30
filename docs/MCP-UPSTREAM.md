@@ -31,11 +31,12 @@ Aegis, while staying close to upstream so fixes keep flowing in.
    whether the latest upstream release is already in `feat/mcp`.
    This is the early-warning mechanism for sync conflicts, so they
    surface weekly instead of at release time. Limitation: GitHub
-   only runs `schedule` triggers from the default branch, and our
-   default branch is `master`, the untouchable upstream mirror, so
-   the cron is inert for now (same class as Dependabot below);
-   dispatch it manually until that changes. No issue is created
-   automatically.
+   only runs `schedule` and `workflow_dispatch` triggers from the
+   default branch, and our default branch is `master`, the
+   untouchable upstream mirror, so the cron and dispatch are inert
+   for now (same class as Dependabot below; dispatch verified 404
+   on 2026-12-30). Working trigger today: push to `feat/mcp`
+   touching the workflow file. No issue is created automatically.
 
 ## Rules that keep merges cheap
 
@@ -168,8 +169,10 @@ file.
   publishes the rolling `dev` prerelease with stable asset
   `Aegis-dev.apk` + `.sha256` + `update.json` (Obtainium-ready),
   notes carry the changes since the previous dev build.
-- Official lane (`.github/workflows/mcp-release.yml`):
-  `workflow_dispatch` only, input N, tag `v<upstream>-mcp.N`, asset
-  `Aegis-<tag>.apk` + `.sha256` + `update.json`, changelog since the
-  previous official mcp tag. Latest is published only on Xi's word,
-  after device e2e; merges never trigger it.
+- Official lane (`.github/workflows/mcp-release.yml`): manual only,
+  by pushing tag `v<upstream>-mcp.N` on `feat/mcp` head
+  (`workflow_dispatch` is inert while the default branch is the
+  `master` mirror, see above), asset `Aegis-<tag>.apk` + `.sha256`
+  + `update.json`, changelog since the previous official mcp tag.
+  Latest is published only on Xi's word, after device e2e; branch
+  pushes and merges never trigger it.
