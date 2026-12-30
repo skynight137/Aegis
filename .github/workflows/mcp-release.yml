@@ -135,14 +135,35 @@ jobs:
           fi
           {
             echo "Aegis MCP ${TAG}: upstream Aegis ${APP_VERSION_NAME%-mcp.*} plus MCP server support for agents."
-            echo "Installs beside the original Aegis (applicationId com.beemdevelopment.aegis.mcp)."
-            echo "MCP is OFF by default; see docs/MCP.md."
+            echo "Installs beside the original Aegis (applicationId com.beemdevelopment.aegis.mcp);"
+            echo "display name and icon follow upstream, vault format unchanged."
+            echo
+            echo "## MCP features"
+            echo "- MCP server in-app, OFF by default, foreground service with Stop notification."
+            echo "- Configurable port (default 8933); bearer pairing token never displayed"
+            echo "  (copy / QR / regenerate, fingerprint + Test connection diagnostics)."
+            echo "- Exactly three tools: list_accounts, search_accounts, get_code."
+            echo "  No seed, export, QR, add or delete tool."
+            echo "- Per-account scope auto / approval / never (default never);"
+            echo "  approval asks on the phone with a 60s server timeout"
+            echo "  (caller timeout >=90s recommended for approval accounts)."
+            echo "- HOTP always needs approval; locked vault refuses every tool;"
+            echo "  get_code rate limited; audit log with Clear, no code/seed/token."
+            echo
+            echo "## Verification"
+            echo "- Live all-pass on a physical device with the dev.8 prerelease:"
+            echo "  auth, list/search, approval approve, never refusal, auto code,"
+            echo "  port change, approval timeout, token regenerate."
+            echo "- This fork follows upstream as-is (no cherry-picked upstream"
+            echo "  fixes); upstream fixes arrive via release merges. See"
+            echo "  docs/MCP.md and docs/MCP-UPSTREAM.md."
             echo
             echo "## Changes"
             if [ -n "${PREV}" ]; then
               git log --pretty='- %s (%h)' "${RANGE}" | head -n 100
             else
-              git log -1 --pretty='- %s (%h)' "${RANGE}"
+              BASE=$(git merge-base HEAD origin/master 2>/dev/null || git rev-parse HEAD~1)
+              git log --pretty='- %s (%h)' "${BASE}..${{ github.sha }}" | head -n 100
             fi
           } > release-notes.md
           cat release-notes.md
